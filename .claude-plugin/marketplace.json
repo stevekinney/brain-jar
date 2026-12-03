@@ -1,0 +1,14 @@
+{
+  "name": "brain-jar-local",
+  "owner": {
+    "name": "Steve Kinney"
+  },
+  "plugins": [
+    {
+      "name": "brain-jar",
+      "source": "./",
+      "description": "Work in an Obsidian vault through Brain Jar."
+    }
+  ],
+  "description": "Local Brain Jar plugin for Obsidian workflows."
+}

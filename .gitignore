@@ -1,0 +1,8 @@
+README.local.md
+evaluation.md
+scripts/
+tests/
+tools/
+.agents/provider-agents/
+.DS_Store
+__pycache__/

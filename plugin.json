@@ -1,0 +1,29 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "brain-jar",
+  "version": "0.2.3",
+  "description": "Research, capture, and maintain notes in an existing Obsidian vault.",
+  "author": {
+    "name": "Lost Gradient"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Brain Jar",
+        "shortDescription": "Obsidian vault guidance",
+        "longDescription": "Use your existing Obsidian vault to capture ideas, trace research to its sources, and carry decisions into projects. Get practical guidance for link-aware edits and vault maintenance.",
+        "developerName": "Lost Gradient",
+        "category": "Productivity",
+        "defaultPrompt": [
+          "Inspect my Obsidian vault and describe the conventions I already use.",
+          "Find what my vault already says about this question and show me the evidence.",
+          "Audit a folder in my vault for broken links and stale research."
+        ],
+        "websiteURL": "https://github.com/stevekinney/brain-jar",
+        "brandColor": "#0D3635",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
+}

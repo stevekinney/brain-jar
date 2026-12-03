@@ -1,0 +1,11 @@
+{
+  "name": "brain-jar",
+  "version": "0.2.3",
+  "description": "Research, capture, and maintain notes in an existing Obsidian vault.",
+  "author": {
+    "name": "Lost Gradient"
+  },
+  "displayName": "Brain Jar",
+  "repository": "https://github.com/stevekinney/brain-jar",
+  "icon": "./assets/icon.png"
+}
