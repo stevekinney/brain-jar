@@ -6,20 +6,20 @@ Brain Jar helps you use your existing Obsidian vault to research questions, capt
 
 ## Install
 
-Register the [Lost Gradient marketplace](https://github.com/stevekinney/agent-plugins) once for each host. If you installed from the local Brain Jar catalog, install from Lost Gradient and verify the skill in a fresh session before retiring the local copy.
+Register the [Steve Kinney marketplace](https://github.com/stevekinney/agent-plugins) once for each host. If you installed from the local Brain Jar catalog, install from the public catalog and verify the skill in a fresh session before retiring the local copy. If you already installed `brain-jar@lostgradient`, follow the [migration guide](https://github.com/stevekinney/agent-plugins#move-an-existing-installation).
 
 ### Claude Code
 
 ```sh
-claude plugin marketplace add stevekinney/agent-plugins
-claude plugin install brain-jar@lostgradient --scope user
+claude plugin marketplace add 'stevekinney/agent-plugins#main'
+claude plugin install brain-jar@stevekinney --scope user
 ```
 
 ### Codex
 
 ```sh
-codex plugin marketplace add stevekinney/agent-plugins
-codex plugin add brain-jar@lostgradient
+codex plugin marketplace add stevekinney/agent-plugins --ref main
+codex plugin add brain-jar@stevekinney
 ```
 
 ## Use Brain Jar
