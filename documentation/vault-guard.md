@@ -13,10 +13,10 @@ A vault is any folder that holds an `.obsidian` folder. Symbolic links are resol
 | `rm`, `rmdir`, `unlink`, `shred` | A target is inside a vault, or there's no target and the working directory is |
 | `find` with `-delete`, or `-exec` running `rm`, `rmdir`, `unlink`, `shred` or `mv` | A search root is inside a vault |
 | `rsync` with a `--delete` option or `--remove-source-files` | A path is inside a vault |
-| `mv` | A source is inside a vault, or the destination is an existing file in one |
-| `cp` | The destination is an existing file inside a vault |
+| `mv` | A source is inside a vault, or the move would replace a file in one |
+| `cp` | The copy would replace a file inside a vault |
 
-For `mv` and `cp`, the destination is the last argument, or the folder named by `-t` or `--target-directory`.
+For `mv` and `cp`, the destination is the last argument, or the folder named by `-t` or `--target-directory`. The guard works out where each source would land: a wildcard in a file name is matched against its folder, a folder is walked so a merge onto existing notes is caught, and `-T` or `--no-target-directory` is honored. A source written as a folder's contents (`.`, `dir/.` or `dir/`) is checked against the destination itself, and `--parents` against the rebuilt path. When the destination is inside a vault and a source is a brace list, a bracket pattern, a wildcard in a folder name or a shell variable other than `$HOME`, the guard can't tell where it lands and refuses rather than guess.
 
 Copying a note out of a vault is allowed. So is bringing a new file in under a name that isn't taken, and so is any command that only reads.
 
@@ -30,7 +30,8 @@ The guard reads command text. It's a seatbelt, and it won't stop a determined dr
 - Anything a script or another program does once it's running, including `git clean`, `git rm`, `python`, or a `Makefile`.
 - The paths `xargs` feeds to a command. `xargs rm` is refused only when the working directory is inside a vault.
 - Commands hidden inside `eval` or command substitution. A command passed to `bash -c` or `sh -c` is checked.
-- Paths built from shell variables or command substitution, unless the working directory is itself inside a vault.
+- Paths built from shell variables or command substitution, unless the working directory is itself inside a vault. The one exception is a `cp` or `mv` whose destination is plainly in a vault, which is refused when a source can't be resolved.
+- Other commands that can overwrite a file, such as `install`, `ln -f`, `tee`, `dd`, and `rsync` without a delete option.
 - The host's own file tools. Edits made with those go through the host's permission prompts.
 
 It also errs the other way now and then. It reads every line of a command as a command, so a here-document whose text contains `rm` followed by a vault path is refused. Write that file with the host's file tool instead, or run the command yourself.

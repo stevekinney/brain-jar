@@ -110,6 +110,35 @@ test('a target-directory option names the destination wherever it appears', (t) 
   allowed(guard('cp -t ' + external + ' ' + quoted + '/existing.md', external), 'cp -t out of the vault to a taken name outside it');
 });
 
+test('a copy is judged by every file it would land on', (t) => {
+  const { root, external, quoted } = fixture(t);
+  write(external, { 'existing.md': 'other\n', 'fresh.md': 'fresh\n', 'tree/existing.md': 'other\n', 'tree/Folder/inside.md': 'other\n', 'new-tree/Folder/brand-new.md': '', 'batch/one.md': '', 'batch/two.md': '' });
+  denied(guard('cp ' + external + '/*.md ' + quoted, external), 'a wildcard that matches a taken name');
+  denied(guard('cp *.md ' + quoted, external), 'a relative wildcard that matches a taken name');
+  denied(guard('mv ' + external + '/exist???.md ' + quoted, external), 'a question-mark wildcard that matches a taken name');
+  denied(guard('cp ' + external + '/{existing,fresh}.md ' + quoted, external), 'a brace list the guard cannot resolve');
+  denied(guard('cp $SOURCES ' + quoted, external), 'a variable the guard cannot resolve');
+  denied(guard('cp -rT ' + external + '/tree ' + quoted, external), 'cp -T of a folder whose files are taken');
+  denied(guard('cp -r --no-target-directory ' + external + '/tree ' + quoted, external), 'cp --no-target-directory of a folder whose files are taken');
+  denied(guard('cp -R ' + external + '/tree/ ' + quoted, external), 'cp of a folder written with a trailing slash');
+  denied(guard('cp -r ' + external + '/tree/Folder ' + quoted, external), 'cp of a folder that merges onto a taken file');
+  denied(guard('cp -r . ' + quoted, external + '/tree'), 'cp of the working directory contents');
+  denied(guard('cp -r ' + external + '/tree/. ' + quoted, external), 'cp of a folder written with a trailing dot');
+  denied(guard('cp --parents Folder/inside.md ' + quoted, external + '/tree'), 'cp --parents onto a taken path');
+  denied(guard('cp ' + external + '/[a-z]*.md ' + quoted, external), 'a bracket pattern the guard does not resolve');
+  denied(guard('cp ' + external + '/[*.md ' + quoted, external), 'an unbalanced bracket');
+  denied(guard('cp ' + external + '/*/existing.md ' + quoted, external), 'a wildcard in a folder name');
+  allowed(guard('cp --parents Folder/brand-new.md ' + quoted, external + '/new-tree'), 'cp --parents onto a new path');
+  allowed(guard('cp -r . ' + quoted, external + '/batch'), 'cp of working directory contents that are all new');
+  allowed(guard('cp $HOME/no-such-folder-for-brain-jar/*.md ' + quoted, external), 'a wildcard beneath the home folder');
+  allowed(guard('cp ' + external + '/batch/*.md ' + quoted, external), 'a wildcard that matches only new names');
+  allowed(guard('cp ' + external + '/nothing-*.md ' + quoted, external), 'a wildcard that matches nothing');
+  allowed(guard('cp -r ' + external + '/new-tree/Folder ' + quoted, external), 'cp of a folder that merges without touching a taken file');
+  allowed(guard('cp -rT ' + external + '/new-tree ' + quoted, external), 'cp -T of a folder with only new files');
+  allowed(guard('cp -r ' + external + '/tree ' + quoted, external), 'cp of a folder under a new name');
+  allowed(guard('cp $SOURCES ' + external + '/elsewhere', external), 'a variable copied to somewhere outside any vault');
+});
+
 test('the vault owner can turn the guard off for that vault', (t) => {
   const { root, external, quoted } = fixture(t, { guard: 'off' });
   allowed(guard('rm -rf ' + quoted + '/existing.md', external), 'rm with the guard off');

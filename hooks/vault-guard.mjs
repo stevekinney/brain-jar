@@ -6,7 +6,7 @@
 // Reads the hook's JSON payload on standard input.
 // Exit codes: 0 allow, 2 deny (the reason is on standard error), 1 the guard could not read
 // its input. Both hosts treat 1 as a non-blocking error, so the command still runs.
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,13 +71,6 @@ function expand(word) {
 }
 
 const isOption = (word) => word.startsWith('-') && word !== '-';
-const isDirectory = (path) => {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
 
 /**
  * Where a command's path argument really points. The entry itself is the last name inside its real
@@ -88,26 +81,82 @@ const entryAt = (path) => join(real(dirname(path)), basename(path));
 const prefixes = ['sudo', 'command', 'env', 'exec', 'nohup', 'time', 'xargs', 'if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{'];
 
 /**
- * The sources and destination of a cp or mv. The destination is the last operand unless a
- * target-directory option names it: -t DIR, -tDIR, --target-directory DIR or --target-directory=DIR.
+ * The operands of a cp or mv, as written. The destination is the last operand unless a target-directory
+ * option names it: -t DIR, -tDIR, --target-directory DIR or --target-directory=DIR. With -T or
+ * --no-target-directory the destination is the target itself, never a folder to copy into.
  */
-function copyOperands(rest, at) {
+function copyOperands(rest) {
   const operands = [];
   let target = null;
   let literal = false;
+  let exact = false;
+  let parents = false;
   for (let index = 0; index < rest.length; index++) {
     const word = rest[index];
-    if (literal || !isOption(word)) operands.push(at(word));
+    if (literal || !isOption(word)) operands.push(word);
     else if (word === '--') literal = true;
-    else if (word.startsWith('--target-directory=')) target = at(word.slice('--target-directory='.length));
-    else if (word === '--target-directory' || (!word.startsWith('--') && word.includes('t'))) {
-      const attached = word.startsWith('--') ? '' : word.slice(word.indexOf('t') + 1);
-      if (attached) target = at(attached);
-      else if (index + 1 < rest.length) target = at(rest[++index]);
+    else if (word === '--no-target-directory') exact = true;
+    else if (word === '--parents') parents = true;
+    else if (word.startsWith('--target-directory=')) target = word.slice('--target-directory='.length);
+    else if (word === '--target-directory') target = rest[++index] ?? null;
+    else if (!word.startsWith('--')) {
+      const at = word.indexOf('t');
+      if (word.slice(1, at === -1 ? undefined : at).includes('T')) exact = true;
+      if (at !== -1) target = word.slice(at + 1) || (rest[++index] ?? null);
     }
   }
-  if (target !== null) return { sources: operands, destination: target, intoFolder: true };
-  return { sources: operands.slice(0, -1), destination: operands[operands.length - 1], intoFolder: false };
+  if (target !== null) return { sources: operands, destination: target, intoFolder: true, exact: false, parents };
+  return { sources: operands.slice(0, -1), destination: operands[operands.length - 1], intoFolder: false, exact, parents };
+}
+
+/**
+ * The paths a source operand stands for. A word that names something on disk is that path. Otherwise a
+ * star or question mark in the last name is matched against its folder, the way a shell would. Returns null
+ * when the word holds a bracket pattern, a brace list, a variable or a wildcard in a folder name, none of
+ * which this guard resolves.
+ */
+function sourcePaths(word, at) {
+  const path = at(word);
+  if (existsSync(path)) return [path];
+  const written = expand(word);
+  if (/[{$[]/u.test(written)) return null;
+  if (!/[*?]/u.test(written)) return [path];
+  const folder = dirname(path);
+  if (/[*?]/u.test(folder)) return null;
+  const name = basename(path);
+  const pattern = new RegExp('^' + name.replace(/[.+^${}()|\\\]]/gu, '\\$&').replace(/\*/gu, '.*').replace(/\?/gu, '.') + '$', 'u');
+  try {
+    return readdirSync(folder).filter((entry) => pattern.test(entry) && (name.startsWith('.') || !entry.startsWith('.'))).map((entry) => join(folder, entry));
+  } catch {
+    return [];
+  }
+}
+
+const kindOf = (path) => {
+  try {
+    return statSync(path).isDirectory() ? 'folder' : 'file';
+  } catch {
+    return null;
+  }
+};
+
+/** True when copying or moving a source to a target would replace a file that is already there. */
+function replaces(source, target, budget = { entries: 5000 }) {
+  const existing = kindOf(target);
+  if (existing === null) return false;
+  if (existing === 'file') return true;
+  if (kindOf(source) !== 'folder') return false;
+  let entries;
+  try {
+    entries = readdirSync(source);
+  } catch {
+    return true;
+  }
+  for (const entry of entries) {
+    if (--budget.entries < 0) return true;
+    if (replaces(join(source, entry), join(target, entry), budget)) return true;
+  }
+  return false;
 }
 
 /** Decide whether one shell command line may run. Returns null to allow, or the reason to deny. */
@@ -181,20 +230,32 @@ export function reasonToDeny(commandLine, startingDirectory) {
         if (vault) return deny(vault, 'This rsync command deletes files');
       }
     } else if (name === 'mv' || name === 'cp') {
-      const operands = copyOperands(rest, at);
+      const operands = copyOperands(rest);
       if (!operands.sources.length || operands.destination === undefined) continue;
-      const destination = real(operands.destination);
-      const { sources } = operands;
+      const destination = real(at(operands.destination));
       if (name === 'mv') {
-        for (const source of sources) {
-          const vault = vaultOf(source);
-          if (vault) return deny(vault, 'This mv command moves files without updating the links that point at them');
+        for (const word of operands.sources) {
+          for (const source of sourcePaths(word, at) ?? [at(word)]) {
+            const vault = vaultOf(source);
+            if (vault) return deny(vault, 'This mv command moves files without updating the links that point at them');
+          }
         }
       }
       const vault = vaultOf(destination);
       if (!vault) continue;
-      const targets = operands.intoFolder || isDirectory(destination) ? sources.map((source) => join(destination, basename(source))) : [destination];
-      if (targets.some((target) => existsSync(target))) return deny(vault, 'This ' + name + ' command would overwrite an existing file');
+      const overwrites = 'This ' + name + ' command would overwrite an existing file';
+      const intoFolder = !operands.exact && (operands.intoFolder || kindOf(destination) === 'folder');
+      for (const word of operands.sources) {
+        const sources = sourcePaths(word, at);
+        if (sources === null) return deny(vault, 'This ' + name + ' command names its sources with a pattern or variable the guard cannot resolve, so it may overwrite an existing file');
+        for (const source of sources) {
+          if (replaces(source, intoFolder ? join(destination, basename(source)) : destination)) return deny(vault, overwrites);
+          // A source written as a folder's contents (., .., or on BSD a trailing slash) merges into the destination itself.
+          if (intoFolder && /(^|\/)\.{1,2}\/*$|\/$/u.test(word) && replaces(source, destination)) return deny(vault, overwrites);
+          // GNU cp --parents rebuilds the source path, as written, beneath the destination.
+          if (operands.parents && replaces(source, join(destination, dirname(expand(word)), basename(source)))) return deny(vault, overwrites);
+        }
+      }
     }
   }
   return null;
