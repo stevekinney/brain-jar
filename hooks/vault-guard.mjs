@@ -6,7 +6,7 @@
 // Reads the hook's JSON payload on standard input.
 // Exit codes: 0 allow, 2 deny (the reason is on standard error), 1 the guard could not read
 // its input. Both hosts treat 1 as a non-blocking error, so the command still runs.
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -140,26 +140,22 @@ const kindOf = (path) => {
   }
 };
 
-const isRealFolder = (path) => {
-  try {
-    return lstatSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
-
 /**
  * The guarded vault in which copying or moving a source to a target would replace a file, or null.
  * A folder source is walked alongside the target, through every name the two share, so the vault is
  * found wherever the files land, including when the destination is a folder that holds a vault. A copy
  * writes through a landing file that is a symbolic link, so that file counts as wherever it points;
- * a move replaces the link itself. Links inside the source are not followed, as cp and mv do not.
+ * a move replaces the link itself. Linked folders inside the source are followed, as cp -L would, and
+ * each real folder pair is visited once so a loop of links ends.
  */
-function replacedIn(source, target, vaultOf, throughLinks, nested = false) {
+function replacedIn(source, target, vaultOf, throughLinks, seen = new Set()) {
   const existing = kindOf(target);
   if (existing === null) return null;
   if (existing === 'file') return vaultOf(target) ?? (throughLinks ? vaultOf(real(target)) : null);
-  if (nested ? !isRealFolder(source) : kindOf(source) !== 'folder') return null;
+  if (kindOf(source) !== 'folder') return null;
+  const pair = real(source) + '\0' + real(target);
+  if (seen.has(pair)) return null;
+  seen.add(pair);
   let shared;
   try {
     const landing = new Set(readdirSync(target));
@@ -168,7 +164,7 @@ function replacedIn(source, target, vaultOf, throughLinks, nested = false) {
     return vaultOf(target);
   }
   for (const entry of shared) {
-    const vault = replacedIn(join(source, entry), join(target, entry), vaultOf, throughLinks, true);
+    const vault = replacedIn(join(source, entry), join(target, entry), vaultOf, throughLinks, seen);
     if (vault) return vault;
   }
   return null;

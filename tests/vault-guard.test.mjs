@@ -140,6 +140,12 @@ test('a copy is judged by every file it would land on', (t) => {
   denied(guard('cp ' + external + '/fresh.md ' + external + '/landing/existing.md', external), 'cp written straight onto a link into the vault');
   denied(guard('cp -r ' + external + '/many/. ' + external + '/landing', external), 'a large recursive copy whose last folder lands in the vault');
   allowed(guard('mv ' + external + '/existing.md ' + external + '/landing', external), 'mv replaces the link, not the note it points at');
+  write(external, { 'real-folder/inside.md': 'other\n', 'linked/placeholder.md': '' });
+  symlinkSync(join(external, 'real-folder'), join(external, 'linked/Folder'));
+  symlinkSync(join(external, 'linked'), join(external, 'linked/loop'));
+  denied(guard('cp -rL ' + external + '/linked/. ' + quoted, external), 'cp -L through a linked source folder onto a taken note');
+  write(root, { 'loop/loop/placeholder.md': '' });
+  denied(guard('cp -rL ' + external + '/linked/. ' + quoted, external), 'a loop of links in the source still ends');
   allowed(guard('cp --parents Folder/brand-new.md ' + quoted, external + '/new-tree'), 'cp --parents onto a new path');
   allowed(guard('cp -r . ' + quoted, external + '/batch'), 'cp of working directory contents that are all new');
   allowed(guard('cp $HOME/no-such-folder-for-brain-jar/*.md ' + quoted, external), 'a wildcard beneath the home folder');
