@@ -140,23 +140,28 @@ const kindOf = (path) => {
   }
 };
 
-/** True when copying or moving a source to a target would replace a file that is already there. */
-function replaces(source, target, budget = { entries: 5000 }) {
+/**
+ * The guarded vault in which copying or moving a source to a target would replace a file, or null.
+ * A folder source is walked alongside the target, so the vault is found wherever the files land,
+ * including when the destination is a folder that holds a vault.
+ */
+function replacedIn(source, target, vaultOf, budget = { entries: 5000 }) {
   const existing = kindOf(target);
-  if (existing === null) return false;
-  if (existing === 'file') return true;
-  if (kindOf(source) !== 'folder') return false;
+  if (existing === null) return null;
+  if (existing === 'file') return vaultOf(target);
+  if (kindOf(source) !== 'folder') return null;
   let entries;
   try {
     entries = readdirSync(source);
   } catch {
-    return true;
+    return vaultOf(target);
   }
   for (const entry of entries) {
-    if (--budget.entries < 0) return true;
-    if (replaces(join(source, entry), join(target, entry), budget)) return true;
+    if (--budget.entries < 0) return vaultOf(target);
+    const vault = replacedIn(join(source, entry), join(target, entry), vaultOf, budget);
+    if (vault) return vault;
   }
-  return false;
+  return null;
 }
 
 /** Decide whether one shell command line may run. Returns null to allow, or the reason to deny. */
@@ -241,19 +246,25 @@ export function reasonToDeny(commandLine, startingDirectory) {
           }
         }
       }
-      const vault = vaultOf(destination);
-      if (!vault) continue;
       const overwrites = 'This ' + name + ' command would overwrite an existing file';
       const intoFolder = !operands.exact && (operands.intoFolder || kindOf(destination) === 'folder');
       for (const word of operands.sources) {
         const sources = sourcePaths(word, at);
-        if (sources === null) return deny(vault, 'This ' + name + ' command names its sources with a pattern or variable the guard cannot resolve, so it may overwrite an existing file');
+        if (sources === null) {
+          const vault = vaultOf(destination);
+          if (vault) return deny(vault, 'This ' + name + ' command names its sources with a pattern or variable the guard cannot resolve, so it may overwrite an existing file');
+          continue;
+        }
         for (const source of sources) {
-          if (replaces(source, intoFolder ? join(destination, basename(source)) : destination)) return deny(vault, overwrites);
+          const targets = [intoFolder ? join(destination, basename(source)) : destination];
           // A source written as a folder's contents (., .., or on BSD a trailing slash) merges into the destination itself.
-          if (intoFolder && /(^|\/)\.{1,2}\/*$|\/$/u.test(word) && replaces(source, destination)) return deny(vault, overwrites);
+          if (intoFolder && /(^|\/)\.{1,2}\/*$|\/$/u.test(word)) targets.push(destination);
           // GNU cp --parents rebuilds the source path, as written, beneath the destination.
-          if (operands.parents && replaces(source, join(destination, dirname(expand(word)), basename(source)))) return deny(vault, overwrites);
+          if (operands.parents) targets.push(join(destination, dirname(expand(word)), basename(source)));
+          for (const target of targets) {
+            const vault = replacedIn(source, target, vaultOf);
+            if (vault) return deny(vault, overwrites);
+          }
         }
       }
     }

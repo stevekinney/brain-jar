@@ -128,6 +128,11 @@ test('a copy is judged by every file it would land on', (t) => {
   denied(guard('cp ' + external + '/[a-z]*.md ' + quoted, external), 'a bracket pattern the guard does not resolve');
   denied(guard('cp ' + external + '/[*.md ' + quoted, external), 'an unbalanced bracket');
   denied(guard('cp ' + external + '/*/existing.md ' + quoted, external), 'a wildcard in a folder name');
+  write(external, { ['holder/' + root.split('/').pop() + '/existing.md']: 'other\n', ['clean/' + root.split('/').pop() + '/brand-new.md']: '' });
+  const parent = '"' + root.split('/').slice(0, -1).join('/') + '"';
+  denied(guard('cp -r "' + external + '/holder/' + root.split('/').pop() + '" ' + parent, external), 'cp of a folder onto the vault from its parent');
+  denied(guard('cp -r ' + external + '/holder/. ' + parent, external), 'cp of contents into the folder that holds the vault');
+  allowed(guard('cp -r "' + external + '/clean/' + root.split('/').pop() + '" ' + parent, external), 'cp onto the vault from its parent with only new files');
   allowed(guard('cp --parents Folder/brand-new.md ' + quoted, external + '/new-tree'), 'cp --parents onto a new path');
   allowed(guard('cp -r . ' + quoted, external + '/batch'), 'cp of working directory contents that are all new');
   allowed(guard('cp $HOME/no-such-folder-for-brain-jar/*.md ' + quoted, external), 'a wildcard beneath the home folder');

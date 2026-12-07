@@ -118,6 +118,17 @@ test('a note listed twice is reported as a duplicate, and repair keeps its first
   assert.deepEqual(cli('check', 'Project', root).report.duplicates, []);
 });
 
+test('a heading inside fenced code is not the index section', (t) => {
+  const example = '# Project\n\n```markdown\n## Contents\n\n- [[Example]]\n\n## Details\n```\n\n';
+  const root = vault(t, { 'Project/A.md': '', 'Project/Index.md': example + '## Contents\n\n- [[Old]]\n\n~~~\n## Not A Heading\n~~~\n' });
+  const check = cli('check', 'Project', root);
+  assert.deepEqual([check.report.status, check.report.added, check.report.removed], ['stale', ['A'], ['Old']]);
+  assert.equal(check.report.unrecognized.length, 3, 'the fenced block inside the section is not a list');
+  const bare = vault(t, { 'Project/A.md': '', 'Project/Index.md': example });
+  assert.equal(cli('repair', 'Project', bare).status, 0);
+  assert.equal(read(bare, 'Project/Index.md'), example + '## Contents\n\n- [[A]]\n');
+});
+
 test('an index without the section gets one appended', (t) => {
   const root = vault(t, { 'Project/A.md': '', 'Project/Index.md': '# Project\n\nNotes about the project.\n' });
   assert.equal(cli('repair', 'Project', root).status, 0);

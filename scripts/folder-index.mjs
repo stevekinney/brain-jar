@@ -74,13 +74,28 @@ function entryTarget(line, folderPath, vault) {
   return { name, local, label: local ? name : target };
 }
 
-/** Where the index's list section starts and ends, as line numbers. */
+/** For each line, whether it sits inside a fenced code block, fence lines included. */
+function fencedLines(lines) {
+  let fence = null;
+  return lines.map((line) => {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+    if (fence === null) {
+      if (marker) fence = marker[1];
+      return marker !== null;
+    }
+    if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
+    return true;
+  });
+}
+
+/** Where the index's list section starts and ends, as line numbers. Headings inside fenced code are not headings. */
 function findSection(lines, heading) {
-  const start = lines.findIndex((line) => /^##\s/u.test(line) && line.replace(/^##\s+/u, '').replace(/\s+#*\s*$/u, '').trim() === heading);
+  const fenced = fencedLines(lines);
+  const start = lines.findIndex((line, index) => !fenced[index] && /^##\s/u.test(line) && line.replace(/^##\s+/u, '').replace(/\s+#*\s*$/u, '').trim() === heading);
   if (start === -1) return null;
   let end = lines.length;
   for (let index = start + 1; index < lines.length; index++) {
-    if (/^#{1,2}\s/u.test(lines[index])) {
+    if (!fenced[index] && /^#{1,2}\s/u.test(lines[index])) {
       end = index;
       break;
     }
