@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { symlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { ConfigurationError, defaultConfiguration, parseProjectConfiguration, parseVaultConfiguration } from '../scripts/configuration.mjs';
+import { ConfigurationError, defaultConfiguration, parseProjectConfiguration, parseVaultConfiguration, vaultContaining } from '../scripts/configuration.mjs';
 import { run, scratch, vault, write } from './helpers.mjs';
 
 const cli = (args, cwd) => run('scripts/brain-jar.mjs', ['configuration', ...args], { cwd });
@@ -95,4 +97,16 @@ test('the command exits 2 when no vault can be found or the arguments are wrong'
   assert.equal(cli(['--vault', outside + '/missing']).status, 2);
   assert.equal(cli(['--unknown-flag'], outside).status, 2);
   assert.equal(run('scripts/brain-jar.mjs', ['nonsense']).status, 2);
+});
+
+test('a path through a linked folder belongs to the vault it really sits in', (t) => {
+  const root = vault(t, { 'Folder/Note.md': '' });
+  const outside = scratch(t);
+  symlinkSync(join(root, 'Folder'), join(outside, 'alias'));
+  symlinkSync(join(root, 'Folder/Note.md'), join(outside, 'note-link.md'));
+  assert.equal(vaultContaining(join(root, 'Folder/Note.md')), root);
+  assert.equal(vaultContaining(join(outside, 'alias/Note.md')), root);
+  assert.equal(vaultContaining(join(outside, 'alias/Not Written Yet.md')), root);
+  assert.equal(vaultContaining(join(outside, 'note-link.md')), null, 'a link outside the vault is not in it');
+  assert.equal(vaultContaining(join(outside, 'plain.md')), null);
 });

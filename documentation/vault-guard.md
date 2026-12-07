@@ -16,6 +16,8 @@ A vault is any folder that holds an `.obsidian` folder. Symbolic links are resol
 | `mv` | A source is inside a vault, or the destination is an existing file in one |
 | `cp` | The destination is an existing file inside a vault |
 
+For `mv` and `cp`, the destination is the last argument, or the folder named by `-t` or `--target-directory`.
+
 Copying a note out of a vault is allowed. So is bringing a new file in under a name that isn't taken, and so is any command that only reads.
 
 When the guard refuses a command, the agent sees the reason and is told to use the [Obsidian CLI](https://obsidian.md/help/cli) instead, where `move` and `rename` rewrite links and `delete` uses the trash.

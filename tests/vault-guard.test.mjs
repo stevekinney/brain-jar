@@ -96,6 +96,20 @@ test('copying is denied only when it would overwrite a file in the vault', (t) =
   allowed(guard('cp ' + quoted + '/existing.md ' + external + '/copy.md', external), 'cp out of the vault');
 });
 
+test('a target-directory option names the destination wherever it appears', (t) => {
+  const { root, external, quoted } = fixture(t);
+  write(external, { 'existing.md': 'other\n', 'fresh.md': 'fresh\n' });
+  denied(guard('cp -t ' + quoted + ' ' + external + '/existing.md', external), 'cp -t onto an existing note');
+  denied(guard('cp --target-directory=' + quoted + ' ' + external + '/existing.md', external), 'cp --target-directory= onto an existing note');
+  denied(guard('mv --target-directory ' + quoted + ' ' + external + '/existing.md', external), 'mv --target-directory onto an existing note');
+  denied(guard('cp -vt ' + quoted + ' ' + external + '/existing.md', external), 'cp with -t bundled after another flag');
+  denied(guard('mv -t ' + external + ' existing.md', root), 'mv -t that takes a note out of the vault');
+  denied(guard('cp -- ' + external + '/incoming.md ' + quoted + '/existing.md', external), 'cp after -- onto an existing note');
+  allowed(guard('cp -t ' + quoted + ' ' + external + '/fresh.md', external), 'cp -t of a new name into the vault');
+  allowed(guard('mv -t ' + quoted + ' ' + external + '/fresh.md', external), 'mv -t of a new name into the vault');
+  allowed(guard('cp -t ' + external + ' ' + quoted + '/existing.md', external), 'cp -t out of the vault to a taken name outside it');
+});
+
 test('the vault owner can turn the guard off for that vault', (t) => {
   const { root, external, quoted } = fixture(t, { guard: 'off' });
   allowed(guard('rm -rf ' + quoted + '/existing.md', external), 'rm with the guard off');

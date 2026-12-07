@@ -108,6 +108,16 @@ test('an index that is a symbolic link is refused, and its target is left alone'
   assert.equal(readFileSync(join(outside, 'unrelated.md'), 'utf8'), '# Unrelated\n\n## Contents\n\n- [[Something]]\n');
 });
 
+test('a note listed twice is reported as a duplicate, and repair keeps its first entry', (t) => {
+  const root = vault(t, { 'Project/A.md': '', 'Project/Index.md': '# Project\n\n## Contents\n\n- [[A|First]]\n- [[A]]\n' });
+  const check = cli('check', 'Project', root);
+  assert.deepEqual([check.status, check.report.status, check.report.duplicates, check.report.added, check.report.removed], [1, 'stale', ['A'], [], []]);
+  const repair = cli('repair', 'Project', root);
+  assert.deepEqual([repair.status, repair.report.duplicates], [0, ['A']]);
+  assert.equal(read(root, 'Project/Index.md'), '# Project\n\n## Contents\n\n- [[A|First]]\n');
+  assert.deepEqual(cli('check', 'Project', root).report.duplicates, []);
+});
+
 test('an index without the section gets one appended', (t) => {
   const root = vault(t, { 'Project/A.md': '', 'Project/Index.md': '# Project\n\nNotes about the project.\n' });
   assert.equal(cli('repair', 'Project', root).status, 0);

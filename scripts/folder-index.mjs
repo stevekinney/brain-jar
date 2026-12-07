@@ -104,6 +104,7 @@ export function inspectIndex({ vault, configuration, folder }) {
     status: 'current',
     added: [],
     removed: [],
+    duplicates: [],
     unrecognized: [],
   };
   let symbolicLink = false;
@@ -144,6 +145,7 @@ export function inspectIndex({ vault, configuration, folder }) {
 
   const wanted = new Set(expected);
   report.added = expected.filter((target) => !existing.has(target));
+  report.duplicates = [...duplicates].sort(byName);
   report.removed = [...new Set([...listed.filter((target) => !wanted.has(target)), ...elsewhere])].sort(byName);
   const block = fresh(expected, existing);
   const current = body.filter((line) => line.trim());

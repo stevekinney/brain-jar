@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { loadVaultConfiguration, vaultContaining } from '../scripts/configuration.mjs';
+import { loadVaultConfiguration, realPath as real, vaultContaining } from '../scripts/configuration.mjs';
 
 const destructive = /\b(rm|rmdir|unlink|shred|mv|cp|find|rsync)\b/u;
 
@@ -79,19 +79,6 @@ const isDirectory = (path) => {
   }
 };
 
-/** A path with every symbolic link in its existing part resolved. The missing tail, if any, is kept as written. */
-function real(path) {
-  const tail = [];
-  for (let current = path; ; current = dirname(current)) {
-    try {
-      return join(realpathSync(current), ...tail);
-    } catch {
-      if (dirname(current) === current) return path;
-      tail.unshift(basename(current));
-    }
-  }
-}
-
 /**
  * Where a command's path argument really points. The entry itself is the last name inside its real
  * parent folder, so removing a symbolic link is judged by where the link sits, and removing a file
@@ -100,12 +87,35 @@ function real(path) {
 const entryAt = (path) => join(real(dirname(path)), basename(path));
 const prefixes = ['sudo', 'command', 'env', 'exec', 'nohup', 'time', 'xargs', 'if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{'];
 
+/**
+ * The sources and destination of a cp or mv. The destination is the last operand unless a
+ * target-directory option names it: -t DIR, -tDIR, --target-directory DIR or --target-directory=DIR.
+ */
+function copyOperands(rest, at) {
+  const operands = [];
+  let target = null;
+  let literal = false;
+  for (let index = 0; index < rest.length; index++) {
+    const word = rest[index];
+    if (literal || !isOption(word)) operands.push(at(word));
+    else if (word === '--') literal = true;
+    else if (word.startsWith('--target-directory=')) target = at(word.slice('--target-directory='.length));
+    else if (word === '--target-directory' || (!word.startsWith('--') && word.includes('t'))) {
+      const attached = word.startsWith('--') ? '' : word.slice(word.indexOf('t') + 1);
+      if (attached) target = at(attached);
+      else if (index + 1 < rest.length) target = at(rest[++index]);
+    }
+  }
+  if (target !== null) return { sources: operands, destination: target, intoFolder: true };
+  return { sources: operands.slice(0, -1), destination: operands[operands.length - 1], intoFolder: false };
+}
+
 /** Decide whether one shell command line may run. Returns null to allow, or the reason to deny. */
 export function reasonToDeny(commandLine, startingDirectory) {
   if (!destructive.test(commandLine)) return null;
   const guarded = new Map();
   const vaultOf = (path) => {
-    const vault = vaultContaining(path) ?? vaultContaining(entryAt(path));
+    const vault = vaultContaining(path);
     if (!vault) return null;
     if (!guarded.has(vault)) {
       let mode = 'deny';
@@ -136,7 +146,9 @@ export function reasonToDeny(commandLine, startingDirectory) {
     if (first >= words.length) continue;
     const name = basename(words[first]);
     const rest = words.slice(first + 1);
-    const paths = rest.filter((word) => !isOption(word)).map((word) => resolve(directory, expand(word)));
+    const at = (word) => resolve(directory, expand(word));
+    const literalFrom = rest.indexOf('--');
+    const paths = rest.filter((word, index) => (literalFrom !== -1 && index > literalFrom) || !isOption(word)).map(at);
 
     if (['sh', 'bash', 'zsh', 'dash'].includes(name)) {
       const flag = rest.findIndex((word) => /^-[a-z]*c$/u.test(word));
@@ -169,9 +181,10 @@ export function reasonToDeny(commandLine, startingDirectory) {
         if (vault) return deny(vault, 'This rsync command deletes files');
       }
     } else if (name === 'mv' || name === 'cp') {
-      if (paths.length < 2) continue;
-      const destination = real(paths[paths.length - 1]);
-      const sources = paths.slice(0, -1);
+      const operands = copyOperands(rest, at);
+      if (!operands.sources.length || operands.destination === undefined) continue;
+      const destination = real(operands.destination);
+      const { sources } = operands;
       if (name === 'mv') {
         for (const source of sources) {
           const vault = vaultOf(source);
@@ -180,7 +193,7 @@ export function reasonToDeny(commandLine, startingDirectory) {
       }
       const vault = vaultOf(destination);
       if (!vault) continue;
-      const targets = isDirectory(destination) ? sources.map((source) => join(destination, basename(source))) : [destination];
+      const targets = operands.intoFolder || isDirectory(destination) ? sources.map((source) => join(destination, basename(source))) : [destination];
       if (targets.some((target) => existsSync(target))) return deny(vault, 'This ' + name + ' command would overwrite an existing file');
     }
   }

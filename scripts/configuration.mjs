@@ -2,7 +2,7 @@
 // Requires Node.js 20 or newer. Uses no packages outside the standard library.
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 
 /** The one file a vault or a project uses to tell Brain Jar about itself. Every key is optional. */
 export const configurationFile = '.brain-jar.json';
@@ -148,12 +148,35 @@ export function loadVaultConfiguration(vault) {
   return { configurationFile: file, configuration: parseVaultConfiguration(readJson(file), file) };
 }
 
-/** The vault that holds a path, or null. Looks for the nearest ancestor folder with an .obsidian folder. */
-export function vaultContaining(path) {
-  for (let folder = resolve(path); ; folder = dirname(folder)) {
+/** A path with every symbolic link in its existing part resolved. The missing tail, if any, is kept as written. */
+export function realPath(path) {
+  const tail = [];
+  for (let current = path; ; current = dirname(current)) {
+    try {
+      return join(realpathSync(current), ...tail);
+    } catch {
+      if (dirname(current) === current) return path;
+      tail.unshift(basename(current));
+    }
+  }
+}
+
+function nearestVault(path) {
+  for (let folder = path; ; folder = dirname(folder)) {
     if (isVaultRoot(folder)) return folder;
     if (dirname(folder) === folder) return null;
   }
+}
+
+/**
+ * The vault that holds the entry at a path, or null: the nearest ancestor folder with an .obsidian folder.
+ * The path is tried as written, then with the symbolic links in its parent folders resolved, so an entry
+ * reached through a linked folder belongs to the vault it really sits in. The last name is never followed:
+ * a link that sits outside a vault and points into one is not in the vault.
+ */
+export function vaultContaining(path) {
+  const written = resolve(path);
+  return nearestVault(written) ?? nearestVault(join(realPath(dirname(written)), basename(written)));
 }
 
 /** True when a real path is the vault root or sits beneath it. */

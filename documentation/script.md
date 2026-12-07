@@ -69,13 +69,14 @@ A folder's index lists every Markdown file directly inside that folder, as one l
   "status": "stale",
   "added": ["Launch Plan"],
   "removed": ["Old Roadmap"],
+  "duplicates": [],
   "unrecognized": []
 }
 ```
 
 An entry that links into a different folder, such as `[[Other/Launch Plan]]`, doesn't count as this folder's note even when the names match. It's reported under `removed` with its path.
 
-`status` is `current`, `stale` or `missing`. `unrecognized` holds lines inside the section that aren't single-link list entries. Exit 0 means `current`; exit 1 means `stale` or `missing`.
+`status` is `current`, `stale` or `missing`. `duplicates` names any note the section lists more than once; a repair keeps the first entry and drops the rest. `unrecognized` holds lines inside the section that aren't single-link list entries. Exit 0 means `current`; exit 1 means `stale` or `missing`.
 
 ## `index repair`
 
