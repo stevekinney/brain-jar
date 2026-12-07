@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: skips-markdown-table
+description: "Out of scope: obsidian-vault must not load."
+tags: [routing, obsidian-vault]
+runs: 1
+execution:
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+  prompt: "Convert this list into a Markdown table with columns for name and price: apples 2, pears 3."
+graders:
+  - name: obsidian-vault-not-loaded
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?obsidian-vault"'
+    min: 0
+    max: 0

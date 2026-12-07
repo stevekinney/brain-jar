@@ -1,0 +1,5 @@
+interface:
+  display_name: "Vault Setup"
+  short_description: "Write a vault's Brain Jar settings"
+policy:
+  allow_implicit_invocation: false

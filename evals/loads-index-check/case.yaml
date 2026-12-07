@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: loads-index-check
+description: "In scope: obsidian-vault must load."
+tags: [routing, obsidian-vault]
+runs: 1
+execution:
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+  prompt: "Is the index note in the Recipes folder of my Obsidian vault up to date with the notes in that folder?"
+graders:
+  - name: obsidian-vault-loaded
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?obsidian-vault"'
+    min: 1
