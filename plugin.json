@@ -1,11 +1,21 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "brain-jar",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Research, capture, and maintain notes in an existing Obsidian vault.",
   "author": {
     "name": "Lost Gradient"
   },
+  "homepage": "https://github.com/stevekinney/brain-jar",
+  "repository": "https://github.com/stevekinney/brain-jar",
+  "license": "MIT",
+  "keywords": [
+    "obsidian",
+    "notes",
+    "second-brain",
+    "research",
+    "knowledge-management"
+  ],
   "extensions": {
     "com.openai": {
       "interface": {

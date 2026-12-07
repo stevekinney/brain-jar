@@ -1,0 +1,5 @@
+interface:
+  display_name: "Vault Repair"
+  short_description: "Repair a folder index or several notes"
+policy:
+  allow_implicit_invocation: false

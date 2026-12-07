@@ -1,8 +1,8 @@
 README.local.md
 evaluation.md
-scripts/
-tests/
-tools/
+/scripts/vault-destructive-fs-guard.sh
+/tests/vault-destructive-fs-guard.test.sh
+/tools/
 .agents/provider-agents/
+/evals/results/
 .DS_Store
-__pycache__/

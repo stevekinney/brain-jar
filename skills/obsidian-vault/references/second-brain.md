@@ -6,14 +6,14 @@ A note earns its place when someone can find it, understand what it answers, and
 
 Search by project or system name, the user's terms, and known aliases. Start in the relevant folder or hub. Inspect candidate titles, headings, and matching passages before reading long notes in full. Use the opening to orient yourself, then follow section-level links to the evidence for each material claim. Widen the search when those passages leave a gap or point to another owner.
 
-When searching local Markdown, use the verified absolute vault root or make it the command's working directory. The host needs permission to read that root. Start with a filenames-only or matches-only pass, then limit the matching lines and their surrounding context. For example, with `vault_root` set to the verified absolute path:
+When searching local Markdown, use the verified absolute vault root or make it the command's working directory. The host needs permission to read that root. Start with a filenames-only or matches-only pass, then limit the matching lines and their surrounding context. For example, with ripgrep and `vault_root` set to the verified absolute path:
 
 ```sh
 rg -l -i --glob '*.md' -- 'release rehearsal' "$vault_root"
 rg -n -m 12 -- '^#{1,6}[[:space:]]+' "$vault_root/Research/Release Notes.md"
 ```
 
-Substitute a path returned by the search for the example note. Use the heading or match line to read a short source passage. Wide Markdown tables can make even a few matches large. For discovery, cap preview width and inspect the full passage only when it supports a claim.
+Substitute a path returned by the search for the example note. Where ripgrep is not installed, use the host's own search tool or `grep -r -l -i --include='*.md'` with the same bounds. Use the heading or match line to read a short source passage. Wide Markdown tables can make even a few matches large. For discovery, cap preview width and inspect the full passage only when it supports a claim.
 
 When notes disagree, look for explicit supersession, the owning decision or source, and evidence for the relevant date, scope, or revision. Check the repository or release when the question is about implemented behavior and that source is in scope. Report unresolved conflicts and cite the exact vault-relative path and section or source locator. Stop expanding once the requested claims and uncertainty are accounted for.
 
@@ -52,7 +52,7 @@ For each of these note types, use a descriptive title and lead with the question
 
 ## Build from a note
 
-Use the research note to brief the work. Pull together the decision, verified constraints, open assumptions, and links to the relevant sources. Put execution state with the team’s actual owner, such as its issue tracker, repository, or an existing vault task system. Link to that record to avoid two writable versions of the same status. After shipping or testing, return the evidence that should change future research, such as the revision, result, environment, or condition that invalidated an assumption.
+Use the research note to brief the work. Pull together the decision, verified constraints, open assumptions, and links to the relevant sources. Put execution state with the team's actual owner, such as its issue tracker, repository, or an existing vault task system. Link to that record to avoid two writable versions of the same status. After shipping or testing, return the evidence that should change future research, such as the revision, result, environment, or condition that invalidated an assumption.
 
 For example, when choosing a backup approach for a project vault, capture the requirement and find existing recovery notes. Verify what each option can restore, write the choice with evidence and trade-offs, and link to the implementation task. After a successful restore rehearsal, add the scope and date of the test to the decision note. Another project can then judge whether the result applies to its own setup.
 

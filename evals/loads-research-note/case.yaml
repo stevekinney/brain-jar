@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: loads-research-note
+description: "In scope: obsidian-vault must load."
+tags: [routing, obsidian-vault]
+runs: 1
+execution:
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+  prompt: "Research how the retry logic in this repository works and leave the findings as a note in my Obsidian vault."
+graders:
+  - name: obsidian-vault-loaded
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?obsidian-vault"'
+    min: 1
