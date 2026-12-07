@@ -6,7 +6,7 @@ The guard is a `PreToolUse` hook, which is a script the host runs before each to
 
 ## What it refuses
 
-A vault is any folder that holds an `.obsidian` folder. The guard checks the paths in a command, resolved against the working directory, and follows a `cd` earlier in the same command, including inside a subshell.
+A vault is any folder that holds an `.obsidian` folder. Symbolic links are resolved first, so a vault reached through a linked folder is still a vault, and removing a link that merely points into one is allowed. The guard checks the paths in a command, resolved against the working directory, and follows a `cd` earlier in the same command, including inside a subshell.
 
 | Command | Refused when |
 | --- | --- |
@@ -25,7 +25,8 @@ When the guard refuses a command, the agent sees the reason and is told to use t
 The guard reads command text. It's a seatbelt, and it won't stop a determined driver. It doesn't see:
 
 - Files written through redirection, such as `echo > note.md`.
-- Anything a script or another program does once it's running, including `git clean`, `python`, a `Makefile`, or `xargs rm` fed from a pipe.
+- Anything a script or another program does once it's running, including `git clean`, `git rm`, `python`, or a `Makefile`.
+- The paths `xargs` feeds to a command. `xargs rm` is refused only when the working directory is inside a vault.
 - Commands hidden inside `eval` or command substitution. A command passed to `bash -c` or `sh -c` is checked.
 - Paths built from shell variables or command substitution, unless the working directory is itself inside a vault.
 - The host's own file tools. Edits made with those go through the host's permission prompts.

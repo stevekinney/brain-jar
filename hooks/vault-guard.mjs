@@ -8,7 +8,7 @@
 // its input. Both hosts treat 1 as a non-blocking error, so the command still runs.
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { loadVaultConfiguration, vaultContaining } from '../scripts/configuration.mjs';
@@ -53,7 +53,7 @@ export function splitCommands(line) {
     } else if (character === '(' || character === ')') {
       endCommand();
       commands.push([character]);
-    } else if ('\n;|&'.includes(character)) endCommand();
+    } else if ('\n;|&`'.includes(character)) endCommand();
     else if (character === ' ' || character === '\t') endWord();
     else {
       word += character;
@@ -79,12 +79,33 @@ const isDirectory = (path) => {
   }
 };
 
+/** A path with every symbolic link in its existing part resolved. The missing tail, if any, is kept as written. */
+function real(path) {
+  const tail = [];
+  for (let current = path; ; current = dirname(current)) {
+    try {
+      return join(realpathSync(current), ...tail);
+    } catch {
+      if (dirname(current) === current) return path;
+      tail.unshift(basename(current));
+    }
+  }
+}
+
+/**
+ * Where a command's path argument really points. The entry itself is the last name inside its real
+ * parent folder, so removing a symbolic link is judged by where the link sits, and removing a file
+ * through a linked folder is judged by where the file sits. A folder that is entered is followed fully.
+ */
+const entryAt = (path) => join(real(dirname(path)), basename(path));
+const prefixes = ['sudo', 'command', 'env', 'exec', 'nohup', 'time', 'xargs', 'if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{'];
+
 /** Decide whether one shell command line may run. Returns null to allow, or the reason to deny. */
 export function reasonToDeny(commandLine, startingDirectory) {
   if (!destructive.test(commandLine)) return null;
   const guarded = new Map();
   const vaultOf = (path) => {
-    const vault = vaultContaining(path);
+    const vault = vaultContaining(path) ?? vaultContaining(entryAt(path));
     if (!vault) return null;
     if (!guarded.has(vault)) {
       let mode = 'deny';
@@ -111,7 +132,7 @@ export function reasonToDeny(commandLine, startingDirectory) {
       continue;
     }
     let first = 0;
-    while (first < words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(words[first]) || ['sudo', 'command', 'env', 'exec', 'nohup', 'time'].includes(words[first]))) first++;
+    while (first < words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(words[first]) || prefixes.includes(words[first]) || (first > 0 && words[first - 1] === 'xargs' && isOption(words[first])) || (first > 1 && words[first - 2] === 'xargs' && isOption(words[first - 1]) && isOption(words[first])))) first++;
     if (first >= words.length) continue;
     const name = basename(words[first]);
     const rest = words.slice(first + 1);
@@ -124,7 +145,7 @@ export function reasonToDeny(commandLine, startingDirectory) {
       continue;
     }
     if (name === 'cd') {
-      if (paths.length) directory = paths[0];
+      if (paths.length) directory = real(paths[0]);
       continue;
     }
     if (['rm', 'rmdir', 'unlink', 'shred'].includes(name)) {
@@ -136,7 +157,7 @@ export function reasonToDeny(commandLine, startingDirectory) {
       const removes = rest.some((word, index) => word === '-delete' || (['-exec', '-execdir', '-ok', '-okdir'].includes(word) && ['rm', 'rmdir', 'unlink', 'shred', 'mv'].includes(basename(rest[index + 1] ?? ''))));
       if (!removes) continue;
       const firstExpression = rest.findIndex((word) => isOption(word) || word === '(' || word === '!');
-      const roots = (firstExpression === -1 ? rest : rest.slice(0, firstExpression)).map((word) => resolve(directory, expand(word)));
+      const roots = (firstExpression === -1 ? rest : rest.slice(0, firstExpression)).map((word) => real(resolve(directory, expand(word))));
       for (const path of roots.length ? roots : [directory]) {
         const vault = vaultOf(path);
         if (vault) return deny(vault, 'This find command deletes or runs a command on files');
@@ -144,12 +165,12 @@ export function reasonToDeny(commandLine, startingDirectory) {
     } else if (name === 'rsync') {
       if (!rest.some((word) => word.startsWith('--del') || word === '--remove-source-files')) continue;
       for (const path of paths) {
-        const vault = vaultOf(path);
+        const vault = vaultOf(real(path));
         if (vault) return deny(vault, 'This rsync command deletes files');
       }
     } else if (name === 'mv' || name === 'cp') {
       if (paths.length < 2) continue;
-      const destination = paths[paths.length - 1];
+      const destination = real(paths[paths.length - 1]);
       const sources = paths.slice(0, -1);
       if (name === 'mv') {
         for (const source of sources) {

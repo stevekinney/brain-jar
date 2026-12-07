@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { symlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { splitCommands } from '../hooks/vault-guard.mjs';
@@ -42,6 +44,29 @@ test('deleting inside a vault is denied, by path and by working directory', (t) 
   denied(guard('find ' + quoted + ' -name "*.md" -delete', external), 'find -delete');
   denied(guard('find ' + quoted + ' -name "*.md" -exec rm {} +', external), 'find -exec rm');
   denied(guard('rsync -a --delete ' + external + '/ ' + quoted + '/', external), 'rsync --delete into the vault');
+});
+
+test('a vault reached through a symbolic link is still guarded', (t) => {
+  const { root, external } = fixture(t);
+  symlinkSync(join(root, 'Folder'), join(external, 'alias'));
+  symlinkSync(join(root, 'existing.md'), join(external, 'note-link.md'));
+  denied(guard('rm ' + external + '/alias/inside.md', external), 'rm through a linked folder');
+  denied(guard('cd ' + external + '/alias && rm inside.md', external), 'cd through a linked folder, then rm');
+  denied(guard('mv ' + external + '/alias/inside.md ' + external + '/moved.md', external), 'mv out through a linked folder');
+  denied(guard('cp ' + external + '/incoming.md ' + external + '/alias/inside.md', external), 'cp over a note through a linked folder');
+  denied(guard('cp ' + external + '/incoming.md ' + external + '/note-link.md', external), 'cp over a note through a linked file');
+  denied(guard('find ' + external + '/alias -name "*.md" -delete', external), 'find -delete through a linked folder');
+  allowed(guard('rm ' + external + '/alias', external), 'removing the link itself, which sits outside the vault');
+  allowed(guard('rm ' + external + '/note-link.md', external), 'removing a link to a note, which leaves the note');
+});
+
+test('a delete behind a shell keyword, backticks, or xargs is still seen', (t) => {
+  const { root, external, quoted } = fixture(t);
+  denied(guard('if true; then rm ' + quoted + '/existing.md; fi', external), 'rm after then');
+  denied(guard('for f in a b; do rm "$f"; done', root), 'rm in a loop body inside the vault');
+  denied(guard('echo `rm ' + quoted + '/existing.md`', external), 'rm inside backticks');
+  denied(guard('ls | xargs -0 rm', root), 'xargs rm inside the vault');
+  allowed(guard('if true; then rm ./foo; fi', external), 'rm after then, outside any vault');
 });
 
 test('deleting outside a vault is allowed', (t) => {

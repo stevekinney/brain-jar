@@ -89,6 +89,7 @@ Brings the index in line with the folder. `status` in the output is `created`, `
 - An existing index has only its section rewritten. Front matter, the title, an introduction and later sections are left as they were.
 - An index with no such section gets one appended.
 - Entries are sorted by name, ignoring case.
+- A note whose name holds `#`, `|`, `^`, `[` or `]` gets a Markdown link even in a wikilink vault, because `[[Issue #4]]` would mean a heading in a note called `Issue`.
 - An entry that already exists keeps its exact text, so `[[Launch Plan|The plan]]` keeps its alias.
 - A current index isn't written at all. The file keeps its bytes and its modification time.
 - The file's line endings are kept.

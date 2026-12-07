@@ -140,6 +140,23 @@ test('Markdown-link entries survive names with parentheses, brackets, and number
   assert.equal(cli('repair', 'Project', root).report.status, 'current');
 });
 
+test('a note whose name holds a wikilink delimiter gets a Markdown link instead of a broken wikilink', (t) => {
+  const root = vault(t, { 'Project/Issue #4.md': '', 'Project/Issue.md': '', 'Project/A|B.md': '' });
+  const repair = cli('repair', 'Project', root);
+  assert.equal(repair.status, 0, repair.stderr);
+  assert.equal(read(root, 'Project/Index.md'), '# Project\n\n## Contents\n\n- [A|B](A%7CB.md)\n- [[Issue]]\n- [Issue #4](Issue%20%234.md)\n');
+  const check = cli('check', 'Project', root);
+  assert.deepEqual([check.status, check.report.status, check.report.added, check.report.removed], [0, 'current', [], []]);
+});
+
+test('an index is never reported current while entries are still missing', (t) => {
+  const root = vault(t, { 'Project/Issue #4.md': '', 'Project/Index.md': '# Project\n\n## Contents\n\n- [[Issue #4]]\n' });
+  const check = cli('check', 'Project', root);
+  assert.deepEqual([check.status, check.report.status, check.report.added, check.report.removed], [1, 'stale', ['Issue #4'], ['Issue']]);
+  assert.equal(cli('repair', 'Project', root).status, 0);
+  assert.equal(read(root, 'Project/Index.md'), '# Project\n\n## Contents\n\n- [Issue #4](Issue%20%234.md)\n');
+});
+
 test('Windows line endings are kept', (t) => {
   const root = vault(t, { 'Project/A.md': '', 'Project/B.md': '', 'Project/Index.md': '# Project\r\n\r\n## Contents\r\n\r\n- [[A]]\r\n' });
   assert.equal(cli('repair', 'Project', root).status, 0);

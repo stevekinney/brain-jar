@@ -35,7 +35,8 @@ function expectedTargets(folder, indexFileName) {
 }
 
 function entryLine(target, linkStyle) {
-  if (linkStyle !== 'markdown') return '- [[' + target + ']]';
+  // A name holding a wikilink delimiter cannot be written as a wikilink: [[Issue #4]] means a heading in Issue.
+  if (linkStyle !== 'markdown' && !/[#|^[\]]/u.test(target)) return '- [[' + target + ']]';
   const destination = encodeURIComponent(target + '.md').replace(/[()]/gu, (character) => '%' + character.charCodeAt(0).toString(16).toUpperCase());
   return '- [' + target.replace(/[[\]]/gu, '\\$&') + '](' + destination + ')';
 }
@@ -147,7 +148,7 @@ export function inspectIndex({ vault, configuration, folder }) {
   const block = fresh(expected, existing);
   const current = body.filter((line) => line.trim());
   const sameBlock = current.length === block.length && current.every((line, index) => line === block[index]);
-  if (section && sameBlock && !duplicates.size) return report;
+  if (section && sameBlock && !duplicates.size && !report.added.length && !report.removed.length) return report;
 
   let rebuilt;
   if (section) {
