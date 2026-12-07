@@ -24,6 +24,7 @@ const allowed = (result, description) => assert.equal(result.status, 0, descript
 
 test('commands are split on separators, and quotes keep a path with spaces together', () => {
   assert.deepEqual(splitCommands('cd "/a b/c" && rm -rf notes.md; echo \'x;y\' | wc -l'), [['cd', '/a b/c'], ['rm', '-rf', 'notes.md'], ['echo', 'x;y'], ['wc', '-l']]);
+  assert.deepEqual(splitCommands('(cd /a && ls); echo "(not a subshell)"'), [['('], ['cd', '/a'], ['ls'], [')'], ['echo', '(not a subshell)']]);
   assert.deepEqual(splitCommands('gh pr create \\\n  --title "notes"\nrm a\\ b'), [['gh', 'pr', 'create', '--title', 'notes'], ['rm', 'a b']]);
 });
 
@@ -34,6 +35,8 @@ test('deleting inside a vault is denied, by path and by working directory', (t) 
   denied(guard('cd ' + quoted + ' && rm -rf existing.md', external), 'cd into the vault, then rm');
   denied(guard('(cd ' + quoted + ' && rm -rf existing.md)', external), 'cd and rm inside a subshell');
   denied(guard('bash -c \'rm -rf "' + root + '/existing.md"\'', external), 'rm inside bash -c');
+  denied(guard('(cd ' + external + '); rm existing.md', root), 'rm after a subshell that changed directory');
+  denied(guard('(cd ' + external + ' && (cd ..)); rm -rf Folder', root), 'rm after nested subshells');
   denied(guard('sudo FOO=1 /bin/rm ' + quoted + '/existing.md', external), 'rm behind sudo, an assignment, and a full path');
   denied(guard('rmdir ' + quoted + '/Folder', external), 'rmdir on a vault folder');
   denied(guard('find ' + quoted + ' -name "*.md" -delete', external), 'find -delete');
@@ -46,6 +49,7 @@ test('deleting outside a vault is allowed', (t) => {
   allowed(guard('rm -rf ' + external + '/foo', external), 'rm on a path outside any vault');
   allowed(guard('rm -rf ./foo', external), 'bare rm outside any vault');
   allowed(guard('bash -c "rm -rf ./foo"', external), 'rm inside bash -c outside any vault');
+  allowed(guard('(cd ' + quoted + '); rm -rf ./foo', external), 'rm outside a vault after a subshell that entered one');
   allowed(guard('find ' + quoted + ' -name "*.md" -exec grep -l release {} +', external), 'find that only reads the vault');
   allowed(guard('rsync -a ' + quoted + '/ ' + external + '/backup/', external), 'rsync that copies the vault out');
 });

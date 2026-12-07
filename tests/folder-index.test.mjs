@@ -72,6 +72,42 @@ test('an existing entry keeps its alias, heading link, or folder-qualified form'
   assert.equal(read(root, 'Project/Index.md'), '# Project\n\n## Contents\n\n- [[A|The first one]]\n- [[Project/B#Summary]]\n- [[C]]\n');
 });
 
+test('a link to a same-named note in another folder does not count as this folder\'s note', (t) => {
+  const root = vault(t, { 'Project/A.md': '', 'Other/A.md': '', 'Project/Index.md': '# Project\n\n## Contents\n\n- [[Other/A]]\n' });
+  const check = cli('check', 'Project', root);
+  assert.equal(check.status, 1);
+  assert.deepEqual([check.report.added, check.report.removed], [['A'], ['Other/A']]);
+  assert.equal(cli('repair', 'Project', root).status, 0);
+  assert.equal(read(root, 'Project/Index.md'), '# Project\n\n## Contents\n\n- [[A]]\n');
+});
+
+test('a Markdown link that leaves the folder does not count either', (t) => {
+  const root = vault(t, {
+    '.brain-jar.json': JSON.stringify({ index: { linkStyle: 'markdown' } }),
+    'Project/A.md': '',
+    'Project/B.md': '',
+    'Other/A.md': '',
+    'Project/Index.md': '# Project\n\n## Contents\n\n- [A](../Other/A.md)\n- [B](./B.md)\n',
+  });
+  const check = cli('check', 'Project', root);
+  assert.deepEqual([check.status, check.report.added, check.report.removed], [1, ['A'], ['../Other/A']]);
+  assert.equal(cli('repair', 'Project', root).status, 0);
+  assert.equal(read(root, 'Project/Index.md'), '# Project\n\n## Contents\n\n- [A](A.md)\n- [B](./B.md)\n');
+});
+
+test('an index that is a symbolic link is refused, and its target is left alone', (t) => {
+  const root = vault(t, { 'Project/A.md': '' });
+  const outside = scratch(t);
+  write(outside, { 'unrelated.md': '# Unrelated\n\n## Contents\n\n- [[Something]]\n' });
+  symlinkSync(join(outside, 'unrelated.md'), join(root, 'Project/Index.md'));
+  for (const action of ['check', 'repair']) {
+    const result = cli(action, 'Project', root);
+    assert.equal(result.status, 2, action);
+    assert.match(result.stderr, /symbolic link/u);
+  }
+  assert.equal(readFileSync(join(outside, 'unrelated.md'), 'utf8'), '# Unrelated\n\n## Contents\n\n- [[Something]]\n');
+});
+
 test('an index without the section gets one appended', (t) => {
   const root = vault(t, { 'Project/A.md': '', 'Project/Index.md': '# Project\n\nNotes about the project.\n' });
   assert.equal(cli('repair', 'Project', root).status, 0);

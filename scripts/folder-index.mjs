@@ -1,7 +1,7 @@
 // Check or repair one folder's index note: a flat list of the folder's own Markdown notes.
 // Requires Node.js 20 or newer. Uses no packages outside the standard library.
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { basename, join, relative, resolve } from 'node:path';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 import { UnavailableError, isInside } from './configuration.mjs';
 
@@ -40,8 +40,12 @@ function entryLine(target, linkStyle) {
   return '- [' + target.replace(/[[\]]/gu, '\\$&') + '](' + destination + ')';
 }
 
-/** The note a list entry points at, or null when the line is not a single-link list entry. */
-function entryTarget(line) {
+/**
+ * The note a list entry points at, or null when the line is not a single-link list entry.
+ * `local` is false when the link names a folder other than the one being indexed, so a link
+ * to a same-named note elsewhere is never mistaken for this folder's note.
+ */
+function entryTarget(line, folderPath, vault) {
   const wikilink = /^\s*[-*+]\s+!?\[\[([^\]]+)\]\]\s*$/u.exec(line);
   const markdown = /^\s*[-*+]\s+\[(?:\\.|[^\]\\])*\]\(<?([^)>]+)>?\)\s*$/u.exec(line);
   let target;
@@ -54,7 +58,19 @@ function entryTarget(line) {
     }
   } else return null;
   target = target.trim().replace(/\.md$/u, '');
-  return target.split('/').pop() || null;
+  const name = target.split('/').pop();
+  if (!name) return null;
+  if (!target.includes('/')) return { name, local: true, label: name };
+  let local;
+  if (wikilink) {
+    const named = target.replace(/^\/+/u, '').split('/').slice(0, -1).join('/');
+    const actual = relative(vault, folderPath).split(sep).join('/');
+    local = actual === named || actual.endsWith('/' + named);
+  } else {
+    const file = target.startsWith('/') ? resolve(vault, '.' + target) : resolve(folderPath, target);
+    local = dirname(file) === folderPath;
+  }
+  return { name, local, label: local ? name : target };
 }
 
 /** Where the index's list section starts and ends, as line numbers. */
@@ -89,6 +105,13 @@ export function inspectIndex({ vault, configuration, folder }) {
     removed: [],
     unrecognized: [],
   };
+  let symbolicLink = false;
+  try {
+    symbolicLink = lstatSync(indexPath).isSymbolicLink();
+  } catch {
+    // No index yet.
+  }
+  if (symbolicLink) throw new UnavailableError('The index is a symbolic link, which Brain Jar does not read or write through: ' + indexPath);
   const fresh = (targets, existing = new Map()) => targets.map((target) => existing.get(target) ?? entryLine(target, linkStyle));
 
   if (!existsSync(indexPath)) {
@@ -103,11 +126,14 @@ export function inspectIndex({ vault, configuration, folder }) {
   const body = section ? lines.slice(section.start + 1, section.end) : [];
   const existing = new Map();
   const listed = [];
+  const elsewhere = [];
   const duplicates = new Set();
   for (const line of body) {
     if (!line.trim()) continue;
-    const target = entryTarget(line);
-    if (target === null) report.unrecognized.push(line);
+    const entry = entryTarget(line, folderPath, vault);
+    const target = entry?.name;
+    if (!entry) report.unrecognized.push(line);
+    else if (!entry.local) elsewhere.push(entry.label);
     else {
       if (existing.has(target)) duplicates.add(target);
       else existing.set(target, line);
@@ -117,7 +143,7 @@ export function inspectIndex({ vault, configuration, folder }) {
 
   const wanted = new Set(expected);
   report.added = expected.filter((target) => !existing.has(target));
-  report.removed = [...new Set(listed.filter((target) => !wanted.has(target)))].sort(byName);
+  report.removed = [...new Set([...listed.filter((target) => !wanted.has(target)), ...elsewhere])].sort(byName);
   const block = fresh(expected, existing);
   const current = body.filter((line) => line.trim());
   const sameBlock = current.length === block.length && current.every((line, index) => line === block[index]);

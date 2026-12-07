@@ -73,6 +73,8 @@ A folder's index lists every Markdown file directly inside that folder, as one l
 }
 ```
 
+An entry that links into a different folder, such as `[[Other/Launch Plan]]`, doesn't count as this folder's note even when the names match. It's reported under `removed` with its path.
+
 `status` is `current`, `stale` or `missing`. `unrecognized` holds lines inside the section that aren't single-link list entries. Exit 0 means `current`; exit 1 means `stale` or `missing`.
 
 ## `index repair`
@@ -93,4 +95,4 @@ Brings the index in line with the folder. `status` in the output is `created`, `
 
 Exit 1 means the repair was refused or didn't hold. It refuses when the section holds lines that aren't list entries, such as a sentence of introduction, because rewriting the section would delete them. Move those lines above the heading and run it again.
 
-Exit 2 covers a folder that doesn't exist or resolves outside the vault, including through a symbolic link, and an index that changed between the check and the write.
+Exit 2 covers a folder that doesn't exist or resolves outside the vault, including through a symbolic link. It also covers an index note that is itself a symbolic link, which the script won't read or write through, and an index that changed between the check and the write.

@@ -15,7 +15,10 @@ import { loadVaultConfiguration, vaultContaining } from '../scripts/configuratio
 
 const destructive = /\b(rm|rmdir|unlink|shred|mv|cp|find|rsync)\b/u;
 
-/** Split a command line into simple commands, each a list of words. Quotes group; they do not nest. */
+/**
+ * Split a command line into simple commands, each a list of words. Quotes group; they do not nest.
+ * An unquoted parenthesis becomes a one-word command, so the caller can tell where a subshell ends.
+ */
 export function splitCommands(line) {
   const commands = [];
   let words = [];
@@ -47,7 +50,10 @@ export function splitCommands(line) {
         word += line[++index];
         inWord = true;
       }
-    } else if ('\n;|&()'.includes(character)) endCommand();
+    } else if (character === '(' || character === ')') {
+      endCommand();
+      commands.push([character]);
+    } else if ('\n;|&'.includes(character)) endCommand();
     else if (character === ' ' || character === '\t') endWord();
     else {
       word += character;
@@ -94,7 +100,16 @@ export function reasonToDeny(commandLine, startingDirectory) {
   const deny = (vault, what) => what + ' inside the Obsidian vault at ' + vault + '. Use the Obsidian command-line interface (move, rename, delete) so links are updated and deleted notes go to the trash, or make the change in Obsidian. The vault owner can turn this guard off by setting "guard": "off" in the vault\'s .brain-jar.json.';
 
   let directory = startingDirectory;
+  const outer = [];
   for (const words of splitCommands(commandLine)) {
+    if (words.length === 1 && words[0] === '(') {
+      outer.push(directory);
+      continue;
+    }
+    if (words.length === 1 && words[0] === ')') {
+      directory = outer.pop() ?? directory;
+      continue;
+    }
     let first = 0;
     while (first < words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(words[first]) || ['sudo', 'command', 'env', 'exec', 'nohup', 'time'].includes(words[first]))) first++;
     if (first >= words.length) continue;
