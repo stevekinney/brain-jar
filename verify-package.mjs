@@ -2,6 +2,7 @@
 // Check Brain Jar's package layout and that both hosts are told the same thing.
 // Requires Node.js 20 or newer. Uses no packages outside the standard library.
 // Exit codes: 0 the package agrees, 1 a check failed, 2 the check could not run.
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +29,16 @@ function json(file) {
   } catch (error) {
     throw new PackageError(file + ' is not valid JSON: ' + error.message);
   }
+}
+
+/**
+ * Files under a folder that Git ignores there, as absolute paths. Empty when the folder is not in a Git
+ * work tree or Git is not installed, so every file is checked.
+ */
+function ignoredFiles(root) {
+  const result = spawnSync('git', ['-C', root, 'ls-files', '--others', '--ignored', '--exclude-standard', '-z'], { encoding: 'utf8' });
+  if (result.status !== 0 || !result.stdout) return new Set();
+  return new Set(result.stdout.split('\0').filter(Boolean).map((path) => join(root, path)));
 }
 
 function files(folder) {
@@ -84,7 +95,9 @@ export function verify(root) {
     if (explicitOnClaude !== explicitOnCodex) problems.push('The ' + skill + ' skill must need an explicit start on both hosts or on neither: disable-model-invocation in SKILL.md and allow_implicit_invocation: false in agents/openai.yaml.');
   }
 
-  const shipped = [join(root, 'README.md'), ...shippedFolders.flatMap((folder) => files(join(root, folder)))].filter((file) => existsSync(file) && statSync(file).size < 1_000_000);
+  // A file Git ignores is never committed, so it is not part of the package.
+  const ignored = ignoredFiles(root);
+  const shipped = [join(root, 'README.md'), ...shippedFolders.flatMap((folder) => files(join(root, folder)))].filter((file) => existsSync(file) && !ignored.has(file) && statSync(file).size < 1_000_000);
   for (const file of shipped) {
     const source = read(file);
     for (const pattern of setupSpecific) {
