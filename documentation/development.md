@@ -29,7 +29,7 @@ claude plugin validate --strict .
 
 `node --test` runs the script tests against scratch vaults in the system's temporary folder. Nothing touches a real vault.
 
-`verify-package.mjs` checks what the hosts' own validators don't. It exits 0 when the package agrees, 1 when a check fails, and 2 when it couldn't run. It checks that:
+`verify-package.mjs` checks what the hosts' own validators don't. Files that Git ignores aren't part of the package, so it skips them. It exits 0 when the package agrees, 1 when a check fails, and 2 when it couldn't run. It checks that:
 
 - The two manifests agree on name, version, description, author and licence.
 - The licence file exists.

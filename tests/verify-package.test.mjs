@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -62,6 +63,21 @@ test('setup-specific text in a shipped file fails', (t) => {
   const result = verify(folder);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /setup-specific text/u);
+});
+
+test('a file Git ignores is not checked, and an untracked file that is not ignored still is', (t) => {
+  const folder = copy(t);
+  if (spawnSync('git', ['-C', folder, 'init', '-q']).status !== 0) return t.skip('Git is not available');
+  const personal = 'Notes live in ' + ['', 'Users', 'someone', 'Vaults'].join('/') + '.\n';
+  appendFileSync(join(folder, '.gitignore'), '\n/scripts/personal-guard.sh\n');
+  write(folder, { 'scripts/personal-guard.sh': personal });
+  const ignored = verify(folder);
+  assert.equal(ignored.status, 0, ignored.stderr);
+  write(folder, { 'scripts/not-ignored.sh': personal });
+  const untracked = verify(folder);
+  assert.equal(untracked.status, 1);
+  assert.match(untracked.stderr, /not-ignored\.sh contains setup-specific text/u);
+  assert.doesNotMatch(untracked.stderr, /personal-guard/u);
 });
 
 test('a folder that is not the package cannot run: exit 2', (t) => {
